@@ -2637,6 +2637,47 @@ async function autoBuildMaps() {
 }
 setTimeout(autoBuildMaps, MAP_AUTO_DELAY_MS);
 
+// ---- 清掉「值班轮」留下的空白会话（2026-12-02 用户问"刷B站为什么还是把对话放未分组"）----
+// 原因不是配置错：插件的 workspace 早就指到 D:\AAA刷B站 了，cwd 也对。卡在两步之间：
+//   ①dsh 侧栏只按 storages\workspace.json 里 tables.workspaces[*].sessionIds 这份显式名单分组，
+//     插件跑出来的新会话进不去名单 ⇒ 侧栏只能把它摆在「未分组」；
+//   ②插件自己的自动归档（archiveDutyBucket）只扫桶名含 bili-duty 的会话目录，
+//     cwd 一改到 D:\AAA刷B站，桶名就变成那个目录的编码 ⇒ 它找不到了，于是也没归档。
+// 工作台这边补一刀：只归档「没标题 / 一次都没说过话」的会话（--only-blank），
+// 有真标题的一律不碰 —— 用户自己在这个工作区里正常聊的会话不会被误伤。
+const CLEAN_FIRST_MS = 90 * 1000;
+const CLEAN_EVERY_MS = 30 * 60 * 1000;
+function dutyWorkspacePath() {
+  try {
+    const f = path.join(DSH_DATA_DIR, 'bili-duty', 'config.json');
+    const j = JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, ''));
+    return String((j && j.workspace) || '').trim();
+  } catch (err) { return ''; }
+}
+function sweepBlankSessions() {
+  try {
+    const wsPath = dutyWorkspacePath();
+    if (!wsPath) return;
+    const scriptPath = path.join(__dirname, '..', '工具', '会话整理.mjs');
+    if (!fs.existsSync(scriptPath)) return;
+    const r = spawnSync(resolveNodeExe(), [scriptPath, '--cwd', wsPath, '--only-blank', '--keep', '0', '--apply'], {
+      cwd: path.dirname(__dirname),
+      encoding: 'utf8',
+      timeout: 120000,
+      windowsHide: true,
+    });
+    const out = String((r && r.stdout) || '').trim();
+    const hit = out.match(/归档完成：成功\s*(\d+)/);
+    if (hit && Number(hit[1]) > 0) {
+      console.log('[workspace] 清掉 ' + hit[1] + ' 条空白会话（' + wsPath + '）');
+    }
+  } catch (err) { /* 清理失败不该影响使用 */ }
+}
+setTimeout(() => {
+  sweepBlankSessions();
+  setInterval(sweepBlankSessions, CLEAN_EVERY_MS);
+}, CLEAN_FIRST_MS);
+
 // ---- 程序开发场景：把项目里的 H5 用「手机尺寸独立窗口」打开（400×830，独立持久会话 → 登录能记住）----
 // 场景 json 的 code-urls 面板里给条目加 "phone": true 就会出现 📱 按钮；换项目只改 json。
 ipcMain.handle('code:phone-window', (e, url, title) => {

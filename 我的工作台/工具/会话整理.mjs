@@ -37,6 +37,10 @@ const ONLY_CWD = typeof flag('cwd', '') === 'string' ? String(flag('cwd', '')) :
 const WS_ONLY = typeof flag('ws', '') === 'string' ? String(flag('ws', '')) : '';   // 只归档某个工作区名下的会话
 const KEEP_FRESH = Number(flag('keep', 3)) || 0;
 const AGE_DAYS = Number(flag('age', 0)) || 0;      // >0 时只整理 N 天前的
+// --only-blank：只动「没标题 / 一次都没说过话」的会话。
+// 给「插件自动跑出来的值班轮」用：那种会话标题是空的、留着没用，
+// 而且它们在 dsh 侧栏里会显示成「未命名」堆在「未分组」里。
+const ONLY_BLANK = argv.includes('--only-blank');
 const log = (...a) => { if (!JSONOUT) console.log(...a); };
 
 // ---------- token / rpc ----------
@@ -142,6 +146,7 @@ const todo = (() => {
   return rows.filter((r) => {
     if (r.archived || r.running) return false;
     if (fresh.has(r.bare)) return false;
+    if (ONLY_BLANK && !r.unnamed) return false;
     if (!(r.unnamed || r.ungrouped)) return false;
     if (AGE_DAYS > 0 && r.ageH < AGE_DAYS * 24) return false;
     return true;

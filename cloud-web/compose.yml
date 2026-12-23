@@ -1,0 +1,21 @@
+services:
+  dsh:
+    build: .
+    container_name: wb-cloud-dsh
+    restart: unless-stopped
+    init: true
+    ports:
+      - "127.0.0.1:${DSH_PORT:-3093}:${DSH_PORT:-3093}"
+    environment:
+      DSH_HOME: /data/.dsh
+      DSH_PORT: ${DSH_PORT:-3093}
+      MAGPIE_GATEWAY_KEY: ${MAGPIE_GATEWAY_KEY:-magpie}
+    volumes:
+      - ./data/home:/data/.dsh
+    mem_limit: 1536m
+    cpus: 1
+    pids_limit: 256
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL

@@ -1,0 +1,28 @@
+{
+  "id": "bioinfo",
+  "name": "生信工作台",
+  "description": "生信分析 Agent 工作台：在参考公开前端交互契约的基础上，用 FastAPI + React 独立实现，接入 Magpie 模型与真实 PubMed。",
+  "layout": "grid",
+  "theme": "dark",
+  "cols": 4,
+  "fitRows": true,
+  "panels": [
+    {
+      "id": "bioinfo-web",
+      "title": "生信工作台",
+      "sub": "FastAPI + React · Magpie · PubMed · 独立实现",
+      "type": "embed",
+      "url": "http://127.0.0.1:8000/?from=workbench",
+      "userAgent": "chrome",
+      "allowPopups": false,
+      "embedToggle": true,
+      "failHint": "生信工作台后端未启动：在 rea-yanchufasui 根目录运行 start.ps1（监听 127.0.0.1:8000）。",
+      "offHint": "工作台页面已摘出，可点「内置」恢复。",
+      "col": 1,
+      "row": 1,
+      "w": 4,
+      "h": 8
+    }
+  ],
+  "first": false
+}

@@ -9,6 +9,7 @@ const cloudRoot = path.resolve(here, '..');
 const desktopShell = path.resolve(cloudRoot, '..', '我的工作台', '外壳');
 const rendererDir = path.join(desktopShell, 'renderer');
 const scenariosDir = path.join(desktopShell, 'scenarios');
+const cloudScenariosDir = path.join(cloudRoot, 'scenarios');
 const webPort = Number(process.env.WEB_PORT || 8088);
 const dshPort = Number(process.env.DSH_PORT || 3093);
 const dshToken = process.env.DSH_TOKEN || '';
@@ -34,15 +35,32 @@ const orderFile = path.join(cloudRoot, 'data', 'scene-tab-order.json');
 function readOrder() {
   try { return JSON.parse(fs.readFileSync(orderFile, 'utf8')); } catch { return []; }
 }
+function scenariosFrom(dir) {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir)
+    .filter(f => f.endsWith('.json') && !f.startsWith('_')).sort()
+    .map(f => { try { return JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch { return null; } })
+    .filter(Boolean);
+}
 function readScenarios() {
-  const files = fs.existsSync(scenariosDir)
-    ? fs.readdirSync(scenariosDir).filter(f => f.endsWith('.json') && !f.startsWith('_')).sort()
-    : [];
-  const list = files.map(f => { try { return JSON.parse(fs.readFileSync(path.join(scenariosDir, f), 'utf8')); } catch { return null; } }).filter(Boolean);
+  // Desktop scenarios stay read-only; cloud-web adds its own scenes on top and may override by id.
+  const merged = new Map();
+  for (const s of scenariosFrom(scenariosDir)) merged.set(s.id, s);
+  for (const s of scenariosFrom(cloudScenariosDir)) merged.set(s.id, s);
+  const list = [...merged.values()];
   const saved = readOrder();
   if (!Array.isArray(saved) || !saved.length) return list;
   const rank = (s) => { const i = saved.indexOf(s.id); return i < 0 ? 999 : i; };
   return list.sort((a, b) => rank(a) - rank(b));
+}
+function readScenario(id) {
+  for (const dir of [cloudScenariosDir, scenariosDir]) {
+    const f = safeJoin(dir, '/' + String(id || '') + '.json');
+    if (f && fs.existsSync(f)) {
+      try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; }
+    }
+  }
+  return null;
 }
 
 const api = {
@@ -52,11 +70,7 @@ const api = {
   'boot:state': () => ({ ok: true, stage: 'ready', pct: 100, text: '云 Web 试跑已就绪', detail: 'isolated DSH', ts: Date.now() }),
   'boot:retry': () => ({ ok: true, ready: !!dshToken }),
   'scenarios:list': () => readScenarios(),
-  'scenario:get': (id) => {
-    const f = safeJoin(scenariosDir, '/' + String(id || '') + '.json');
-    if (!f || !fs.existsSync(f)) return null;
-    try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; }
-  },
+  'scenario:get': (id) => readScenario(id),
   'scenes:order:get': () => ({ ok: true, saved: Array.isArray(readOrder()) && readOrder().length > 0, order: readOrder() }),
   'scenes:order:set': (ids) => {
     try { fs.mkdirSync(path.dirname(orderFile), { recursive: true }); fs.writeFileSync(orderFile, JSON.stringify(ids || [], null, 2), 'utf8'); } catch {}
@@ -152,7 +166,7 @@ const server = http.createServer((req, res) => {
   if (file.endsWith('.html')) {
     let html = data.toString('utf8');
     html = html.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/i,
-      '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; style-src \'self\' \'unsafe-inline\'; script-src \'self\'; img-src \'self\' data: blob:; media-src \'self\' data: blob:; frame-src \'self\' https:; connect-src \'self\' ws: wss:;">');
+      '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; style-src \'self\' \'unsafe-inline\'; script-src \'self\'; img-src \'self\' data: blob:; media-src \'self\' data: blob:; frame-src \'self\' http://127.0.0.1:* http://localhost:* https:; connect-src \'self\' ws: wss: http://127.0.0.1:* http://localhost:*;">');
     // Browser has no <webview>: the static harness element is converted before renderer.js runs.
     html = html.replace(/<webview\b/gi, '<iframe').replace(/<\/webview>/gi, '</iframe>');
     html = html.replace('</head>', '<script src="/app-bridge.js"></script></head>');

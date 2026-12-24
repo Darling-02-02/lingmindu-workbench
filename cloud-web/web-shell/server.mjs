@@ -98,8 +98,8 @@ const api = {
 function proxy(req, res) {
   const url = new URL(req.url, 'http://127.0.0.1');
   const rest = url.pathname.replace(/^\/dsh/, '') || '/';
+  // Never re-append the token: DSH redirects token -> cookie, and re-injecting it causes a redirect loop.
   const targetUrl = new URL(rest + url.search, `http://127.0.0.1:${dshPort}`);
-  if (dshToken && !targetUrl.searchParams.has('token')) targetUrl.searchParams.set('token', dshToken);
   const headers = { ...req.headers, host: `127.0.0.1:${dshPort}` };
   const upstream = http.request(targetUrl, { method: req.method, headers }, (up) => {
     const outHeaders = { ...up.headers };
@@ -153,6 +153,8 @@ const server = http.createServer((req, res) => {
     let html = data.toString('utf8');
     html = html.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/i,
       '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; style-src \'self\' \'unsafe-inline\'; script-src \'self\'; img-src \'self\' data: blob:; media-src \'self\' data: blob:; frame-src \'self\' https:; connect-src \'self\' ws: wss:;">');
+    // Browser has no <webview>: the static harness element is converted before renderer.js runs.
+    html = html.replace(/<webview\b/gi, '<iframe').replace(/<\/webview>/gi, '</iframe>');
     html = html.replace('</head>', '<script src="/app-bridge.js"></script></head>');
     data = Buffer.from(html, 'utf8');
   }
@@ -163,7 +165,6 @@ server.on('upgrade', (req, socket, head) => {
   if (!req.url.startsWith('/dsh')) { socket.destroy(); return; }
   const rest = req.url.replace(/^\/dsh/, '') || '/';
   const target = new URL(rest, `http://127.0.0.1:${dshPort}`);
-  if (dshToken) target.searchParams.set('token', dshToken);
   const up = http.request({ host: '127.0.0.1', port: dshPort, path: target.pathname + target.search, headers: { ...req.headers, host: `127.0.0.1:${dshPort}` } });
   up.on('upgrade', (upRes, upSocket, upHead) => {
     socket.write('HTTP/1.1 101 Switching Protocols\r\n' + Object.entries(upRes.headers).map(([k, v]) => `${k}: ${v}`).join('\r\n') + '\r\n\r\n');
